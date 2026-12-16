@@ -1,0 +1,67 @@
+name: Déployer le site
+
+on:
+  workflow_dispatch:
+    inputs:
+      publication_sha:
+        description: "SHA Git complet (40 caractères) du commit relu de aprodhomme/publications"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Valider le SHA demandé
+        env:
+          PUBLICATION_SHA: ${{ inputs.publication_sha }}
+        run: |
+          if ! [[ "$PUBLICATION_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "refus : SHA complet de 40 caractères hexadécimaux en minuscules attendu" >&2
+            exit 1
+          fi
+
+      - name: Extraire le script de contrôle
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Extraire le commit relu de publications
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: aprodhomme/publications
+          ref: ${{ inputs.publication_sha }}
+          ssh-key: ${{ secrets.PUBLICATIONS_DEPLOY_KEY }}
+          path: publications
+          persist-credentials: false
+          submodules: false
+          lfs: false
+
+      - name: Contrôler le commit et le dossier site
+        env:
+          PUBLICATION_SHA: ${{ inputs.publication_sha }}
+        run: bash scripts/verify-publication.sh "$PUBLICATION_SHA" publications
+
+      - name: Configurer Pages
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+
+      - name: Préparer l'artefact Pages
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: publications/site
+
+      - name: Déployer
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
