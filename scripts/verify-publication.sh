@@ -23,7 +23,7 @@ site="$dir/site"
 [[ -f "$manifest" ]] || fail "publications.json absent"
 [[ -d "$site" ]] || fail "site/ absent"
 
-# Le manifeste doit avoir exactement la forme du contrat, sans clé en plus ni type différent.
+# Le manifeste doit avoir exactement la forme du contrat, sans clé en plus ni type différent ; lieu, période, accroche et décompte de l'accueil (place, period, blurb, parts) sont facultatifs.
 jq -e '
   (type == "object")
   and ((keys | sort) == ["collections", "domain", "schema"])
@@ -32,8 +32,10 @@ jq -e '
   and ((.collections | type) == "array")
   and all(.collections[];
         (type == "object")
-        and ((keys | sort) == ["date", "path", "sha256", "slug", "title"])
-        and ([.slug, .title, .date, .path, .sha256] | all(type == "string")))
+        and ((keys - ["blurb", "parts", "period", "place"] | sort) == ["date", "path", "sha256", "slug", "title"])
+        and ([.slug, .title, .date, .path, .sha256] | all(type == "string"))
+        and ([.place?, .period?, .blurb?] | map(select(. != null)) | all(type == "string"))
+        and (((.parts // []) | type) == "array" and ((.parts // []) | all(type == "string"))))
 ' "$manifest" >/dev/null 2>&1 || fail "manifeste : forme du contrat non respectée (clés, types, schema 1, domaine)"
 
 if [[ -n "$(find "$site" -type l -print -quit)" ]]; then fail "lien symbolique dans site/"; fi
